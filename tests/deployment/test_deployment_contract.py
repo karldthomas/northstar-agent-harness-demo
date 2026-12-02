@@ -5,6 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import cloudformation.sam_deploy as sam_deploy
+
 from cloudformation.deploy import build_plan, hydrate_prior_outputs
 from cloudformation.manifest import load_manifest
 from cloudformation.orchestrate import build_parser, update_release_context
@@ -255,3 +257,43 @@ def test_configuration_precedence_is_override_then_context_then_environment(monk
         "EnvironmentName": "from-override",
         "Artifact": "from-context",
     }
+
+
+def test_sam_adapter_uses_sam_for_cloudformation_only_stack(monkeypatch, tmp_path: Path) -> None:
+    commands: list[list[str]] = []
+
+    class FakeCloudFormation:
+        def describe_stacks(self, *, StackName: str) -> dict[str, object]:
+            return {"Stacks": [{"StackName": StackName, "Outputs": []}]}
+
+    def fake_run(command: list[str]) -> None:
+        commands.append(command)
+        if command[1] == "build":
+            build_dir = Path(command[command.index("--build-dir") + 1])
+            build_dir.mkdir(parents=True, exist_ok=True)
+            (build_dir / "template.yaml").write_text("AWSTemplateFormatVersion: '2010-09-09'\n")
+
+    monkeypatch.setattr(sam_deploy, "_boto3_client", lambda _region: FakeCloudFormation())
+    monkeypatch.setattr(sam_deploy, "_run", fake_run)
+
+    sam_deploy.main(
+        [
+            "--environment",
+            "test",
+            "--region",
+            "us-east-1",
+            "--stack",
+            "00-foundation",
+            "--build-dir",
+            str(tmp_path / "build"),
+            "--cache-dir",
+            str(tmp_path / "cache"),
+            "--context-file",
+            str(tmp_path / "context.json"),
+            "--resolve-s3",
+        ]
+    )
+
+    assert [command[0:2] for command in commands] == [["sam", "build"], ["sam", "deploy"]]
+    assert all(command[0] == "sam" for command in commands)
+    assert not any(command[0] == "aws" for command in commands)

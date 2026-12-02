@@ -2,9 +2,11 @@
 """Deploy one Northstar stack through AWS SAM.
 
 Stacks remain independent so ordinary CloudFormation outputs can flow through
-the deployment context without exports or nested stacks. This adapter owns
-the SAM build/deploy boundary; target-specific source packaging belongs in the
-Northstar stack template and its declared CodeUri paths.
+the deployment context without exports or nested stacks. Every stack—whether
+its template declares the SAM transform or contains only native CloudFormation
+resources—uses the same ``sam build`` and ``sam deploy`` boundary. This keeps
+packaging, artifact upload, change-set creation, and progress reporting on one
+deployment path.
 """
 
 from __future__ import annotations
@@ -46,10 +48,6 @@ SAM_TMP_ROOT = Path(os.environ.get("TMPDIR", "/tmp")) / "northstar-sam"
 def _run(command: list[str]) -> None:
     print("+ " + " ".join(command))
     subprocess.run(command, cwd=ROOT, check=True)
-
-
-def _uses_sam_transform(template_path: Path) -> bool:
-    return "Transform: AWS::Serverless-2016-10-31" in template_path.read_text(encoding="utf-8")
 
 
 def _build_dir(value: Path, stack_id: str) -> Path:
@@ -124,48 +122,14 @@ def main(argv: list[str] | None = None) -> int:
     if plan.unresolved:
         raise SystemExit(f"unresolved values for {args.stack}: {', '.join(plan.unresolved)}")
 
+    # SAM rejects the compact ``Key=`` form for an empty value.  Omit empty
+    # optional parameters so CloudFormation can use the template default (or
+    # retain the existing stack parameter on update).
     parameter_overrides = [
         f"{key}={value}"
         for key, value in sorted(plan.parameters.items())
         if value != ""
     ]
-    if not _uses_sam_transform(Path(plan.template_path)):
-        deploy_command = [
-            "aws",
-            "cloudformation",
-            "deploy",
-            "--template-file",
-            plan.template_path,
-            "--stack-name",
-            plan.stack_name,
-            "--region",
-            args.region,
-            "--capabilities",
-            "CAPABILITY_NAMED_IAM",
-            "CAPABILITY_AUTO_EXPAND",
-            "--no-fail-on-empty-changeset",
-            "--parameter-overrides",
-            *parameter_overrides,
-        ]
-        _run(deploy_command)
-        context = output_context(client, plan.stack_name, context)
-        save_context(context_path, context)
-        print(
-            json.dumps(
-                {
-                    "environment": args.environment,
-                    "region": args.region,
-                    "context_file": str(context_path),
-                    "stack": plan.stack_id,
-                    "stack_name": plan.stack_name,
-                    "build_dir": None,
-                    "deployment_mode": "cloudformation",
-                },
-                indent=2,
-                sort_keys=True,
-            )
-        )
-        return 0
 
     build_dir = _build_dir(args.build_dir, args.stack)
     build_dir.parent.mkdir(parents=True, exist_ok=True)

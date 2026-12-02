@@ -2,8 +2,9 @@
 
 This is the operator guide for deploying the Northstar synthetic IT operations
 demo. Northstar uses the deployment mechanics copied from `agent-poc`, adapted
-for this repository's resources. There is one deployment entry point:
-`deploy-all.sh`.
+for this repository's resources. The framework design is documented in
+[`CODE_DEPLOYMENT.md`](CODE_DEPLOYMENT.md). There is one deployment entry
+point: `deploy-all.sh`.
 
 ## What the deployment does
 
@@ -38,7 +39,7 @@ Install or make available:
 - Python 3.12 or later with the project dependencies from `requirements.txt`
   and `cloudformation/requirements.txt`.
 - AWS CLI with credentials for the target account.
-- AWS SAM CLI, because the simulator and web stacks use the SAM transform.
+- AWS SAM CLI, because every stack is built and deployed through SAM.
 - Node.js and npm for the bundled React build.
 
 Confirm the intended identity and region before deploying:
@@ -215,7 +216,7 @@ verification and recovery mechanisms for this demonstration.
 
 - [Deployment manifest](cloudformation/deployment.yaml)
 - [Deployment orchestrator](cloudformation/orchestrate.py)
-- [SAM/CloudFormation adapter](cloudformation/sam_deploy.py)
+- [SAM deployment adapter](cloudformation/sam_deploy.py)
 - [Tutorial and architecture explanation](TUTORIAL.md)
 - [AWS Bedrock Prompt Management](https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-management-view.html)
 - [`AWS::Bedrock::Prompt`](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrock-prompt.html)
